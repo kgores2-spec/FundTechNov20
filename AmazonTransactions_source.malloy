@@ -236,3 +236,166 @@ run: demographics -> {
     group_by: `Q-demos-education`
     aggregate: num_users is count(acct_users)
 }
+-- Question 1: What are the top 5 products by total revenue, and what categories do they belong to? (uses nesting)
+run: transactions -> {
+    group_by: 
+        Title
+        Category
+    aggregate: 
+        total_revenue is sum(LineCost)
+        units_sold is sum(Quantity)
+    nest: purchase_details is {
+        group_by: `Order Year`
+        aggregate: 
+            yearly_revenue is sum(LineCost)
+            yearly_units is sum(Quantity)
+    }
+    order_by: total_revenue desc
+    limit: 5
+}
+
+-- Question 2: How does purchase frequency correlate with household size and income level? (uses nesting)
+run: transactions -> {
+    group_by: 
+        demographics.hh_size
+        demographics.order_freq
+    aggregate: 
+        total_purchases is sum(Quantity)
+        total_spending is sum(LineCost)
+        avg_purchase_amount is sum(LineCost) / count()
+    nest: income_breakdown is {
+        where: demographics.income_cleaned != "Prefer not to say"
+        group_by: demographics.income_cleaned
+        aggregate: 
+            purchase_count is count()
+            spending is sum(LineCost)
+    }
+}
+
+
+-- Question 3: Which states have the highest average purchase value per transaction?
+run: transactions -> {
+    group_by: demographics.states.STATE
+    aggregate: 
+        total_spending is sum(LineCost)
+        total_transactions is count()
+        avg_per_transaction is sum(LineCost) / count()
+    order_by: avg_per_transaction desc
+    limit: 10
+}
+
+-- Question 4: What is the distribution of purchases across education levels by category? (uses nesting)
+run: transactions -> {
+    where: 
+        demographics.education_ranked != null
+        Category != null
+    group_by: education is demographics.`Q-demos-education`
+    aggregate: 
+        total_items is sum(Quantity)
+        total_spent is sum(LineCost)
+        avg_price is sum(LineCost) / sum(Quantity)
+    nest: top_categories is {
+        group_by: Category
+        aggregate: 
+            category_items is sum(Quantity)
+            category_spending is sum(LineCost)
+        order_by: category_spending desc
+        limit: 5
+    }
+}
+
+-- Question 5: How many unique products were purchased in each year, and what was the average order value?
+run: transactions -> {
+    group_by: `Order Year`
+    aggregate: 
+        unique_products is product_count_distinct
+        total_orders is count()
+        total_revenue is sum(LineCost)
+        avg_order_value is sum(LineCost) / count()
+        total_units is sum(Quantity)
+        avg_units_per_order is sum(Quantity) / count()
+    order_by: `Order Year` desc
+}
+-- Question 6: What are the purchasing patterns by day of the week across different gender groups? (uses nesting)
+run: transactions -> {
+    where: demographics.`Q-demos-gender` != "Prefer not to say"
+    group_by: 
+        `Order Day`
+        Gender is demographics.`Q-demos-gender`
+    aggregate: 
+        total_purchases is sum(Quantity)
+        total_spent is sum(LineCost)
+        avg_transaction_value is sum(LineCost) / count()
+    nest: top_categories_by_day is {
+        where: Category != null
+        group_by: Category
+        aggregate: 
+            items is sum(Quantity)
+            revenue is sum(LineCost)
+        limit: 3
+    }
+}
+
+-- Question 7: Which income groups spend the most per item purchased?
+run: transactions -> {
+    where: demographics.income_cleaned != "Prefer not to say"
+    group_by: demographics.income_cleaned
+    aggregate: 
+        total_items is sum(Quantity)
+        total_spending is sum(LineCost)
+        avg_price_per_item is sum(LineCost) / sum(Quantity)
+        transaction_count is count()
+    order_by: avg_price_per_item desc
+}
+
+-- Question 8: How do purchase patterns vary by race across different categories? (uses nesting)
+run: transactions -> {
+    where: Category != null
+    group_by: demographics.race
+    aggregate: 
+        total_purchases is sum(Quantity)
+        total_spending is sum(LineCost)
+        avg_items_per_transaction is sum(Quantity) / count()
+    nest: category_preferences is {
+        group_by: Category
+        aggregate: 
+            category_purchases is sum(Quantity)
+            category_spending is sum(LineCost)
+            pct_of_spending is sum(LineCost) / all(sum(LineCost))
+        order_by: category_spending desc
+        limit: 5
+    }
+}
+
+-- Question 9: What is the relationship between number of account users and purchase frequency?
+run: transactions -> {
+    group_by: 
+        demographics.acct_users
+        demographics.order_freq
+    aggregate: 
+        total_transactions is count()
+        total_items is sum(Quantity)
+        total_revenue is sum(LineCost)
+        avg_basket_size is sum(Quantity) / count()
+    order_by: total_revenue desc
+}
+
+-- Question 10: Which categories have the highest purchase concentration in specific age groups? (uses nesting)
+run: transactions -> {
+    where: Category != null
+    group_by: Category
+    aggregate: 
+        total_category_purchases is sum(Quantity)
+        total_category_revenue is sum(LineCost)
+        avg_item_price is sum(LineCost) / sum(Quantity)
+    nest: age_distribution is {
+        group_by: demographics.age_group
+        aggregate: 
+            age_purchases is sum(Quantity)
+            age_revenue is sum(LineCost)
+            pct_of_category is sum(Quantity) / all(sum(Quantity))
+        order_by: pct_of_category desc
+    }
+    order_by: total_category_revenue desc
+    limit: 10
+}
